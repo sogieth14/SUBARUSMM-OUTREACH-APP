@@ -74,6 +74,7 @@ details{margin:22px 0}summary{cursor:pointer;color:var(--navy);font-weight:600;m
 <label for="bk">Backup text</label><textarea id="bk"></textarea>
 <button class="btn s" data-a="bkfill">Fill with backup</button><button class="btn s" data-a="bkload">Restore from text</button>
 </details>
+<details><summary>Which messages work best</summary><div id="tstats"></div></details>
 </section>
 
 <section id="v-add" hidden>
@@ -140,13 +141,104 @@ function clean(h){h=(h||"").trim().replace(/\/+$/,"").replace(/^https?:\/\/(www\
 function follow(p){return"Hey"+(p?" "+p+" team":"")+", quick bump on my note about your X account. Still happy to send the free 10-minute teardown if it’s useful, and no worries if not."+TAG}
 function first(p,d){return"Hey"+(p?" "+p+" team":"")+", "+(d?d.trim().replace(/[.!\s]+$/,"")+". ":"I’ve been looking at your X account. ")+"I run Subaru SMM, we manage X for Web3 projects (posting, replies, community). Want a free 10-minute teardown of your account? No pitch attached."+TAG}
 function find(id){return S.items.filter(function(i){return i.id===id})[0]}
-function norm(){S.items.forEach(function(i){if(i.status==="sent"&&i.step===1&&Date.now()-i.sentAt>=FU){i.status="queued";i.step=2;i.text=follow(i.project)}})}
+function norm(){S.items.forEach(function(i){if(i.status==="sent"&&i.step===1&&Date.now()-i.sentAt>=FU){i.status="queued";i.step=2;followAssign(i)}})}
 function lg(){S.log=S.log||[];return S.log}
 function sentToday(){var c=Date.now()-WIN;return lg().filter(function(t){return t>=c}).length}
 function nextSlot(){var c=Date.now()-WIN,w=lg().filter(function(t){return t>=c}).sort();return w.length?new Date(w[0]+WIN).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"soon"}
+// ---------- TEMPLATE BANK + PICKER ----------
+// ch: dm or reply | st: first, follow, answer, post | ni: niche key or any | cat: answer or post type
+var TPL=[
+{id:"d01",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} I run Subaru SMM, we manage X for Web3 projects (posting, replies, community). Want a free 10-minute teardown of your account? No pitch attached."},
+{id:"d02",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} I run Subaru SMM, we manage X for Web3 projects. Quick question: who handles your replies when you’re busy building? If it’s you, I can take that off your plate. Want a free 10-minute teardown first?"},
+{id:"d03",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} I help Web3 projects get more out of X: posting, replies and community. I’d be happy to put together a free sample week of posts for you to look at. No strings. Want me to?"},
+{id:"d04",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} I run Subaru SMM. We handle X for Web3 projects. Open to a free 10-minute teardown of your account? It takes me no time and you keep the notes."},
+{id:"d05",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} Most Web3 accounts I look at have the same gap: a good product and a quiet timeline. I run Subaru SMM and fix that for projects. Want a free teardown to see what yours is missing?"},
+{id:"d06",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} I manage X accounts for Web3 teams (posting, replies, weekly reports) and you approve every post before it goes out. Want to see what that could look like for you? I’ll send a free 10-minute teardown."},
+{id:"d07",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} Not trying to sell you anything in this message. I run Subaru SMM and I’d like to send you three post ideas for your account, free. Want them?"},
+{id:"d08",ch:"dm",st:"first",ni:"any",t:"Hey{team}, {hook} If your X is a side job on top of building, that’s the exact problem we solve at Subaru SMM. Want a free 10-minute teardown to see how we’d run it?"},
+{id:"d10",ch:"dm",st:"first",ni:"launch",t:"Hey{team}, {hook} I run Subaru SMM. A launch plan usually decides how many people show up on day one, and a lot of projects start it too late. Want a free 10-minute teardown of what your next two weeks of posts could look like?"},
+{id:"d11",ch:"dm",st:"first",ni:"launch",t:"Hey{team}, {hook} Before a launch, the timeline needs a steady story and fast answers to the same five questions. I run Subaru SMM and set that up for Web3 projects. Want me to send a free launch-week outline?"},
+{id:"d12",ch:"dm",st:"first",ni:"nft",t:"Hey{team}, {hook} I run Subaru SMM, we manage X for NFT projects. Want a free 10-minute teardown of your account before your next mint?"},
+{id:"d13",ch:"dm",st:"first",ni:"nft",t:"Hey{team}, {hook} Holders stay when the team is visible and answers fast. We handle that on X for NFT projects at Subaru SMM. Want a free sample week of posts and replies to look at?"},
+{id:"d14",ch:"dm",st:"first",ni:"app",t:"Hey{team}, {hook} Apps like yours win on X by showing what the product does in one post, again and again in different ways. I run Subaru SMM and do that for Web3 products. Want a free 10-minute teardown with a few post formats?"},
+{id:"d15",ch:"dm",st:"first",ni:"app",t:"Hey{team}, {hook} The hard part of an app is getting someone to try it once, and a good X account does half of that for you. I run Subaru SMM. Want a free teardown of how yours could do it?"},
+{id:"d16",ch:"dm",st:"first",ni:"meme",t:"Hey{team}, {hook} I run Subaru SMM. Silence reads as dead in this market, so we keep timelines moving. Want a free 10-minute teardown of how yours could?"},
+{id:"d17",ch:"dm",st:"first",ni:"meme",t:"Hey{team}, {hook} We run X for Web3 projects at Subaru SMM, from the posts to the replies. Want a free sample week to see how we’d keep yours moving?"},
+{id:"d18",ch:"dm",st:"first",ni:"dao",t:"Hey{team}, {hook} I run Subaru SMM. Communities that last also show their work in public. Want a free 10-minute teardown of how your X could do that?"},
+{id:"d19",ch:"dm",st:"first",ni:"dao",t:"Hey{team}, {hook} A lot of DAOs have great work happening in Discord that nobody outside sees. We turn that into X posts at Subaru SMM. Want a free sample week built from what your team already does?"},
+{id:"d20",ch:"dm",st:"first",ni:"game",t:"Hey{team}, {hook} I run Subaru SMM. Gamers follow studios that show the game early and often. Want a free 10-minute teardown of what a steady content week could look like for yours?"},
+{id:"d21",ch:"dm",st:"first",ni:"game",t:"Hey{team}, {hook} Clips, patch notes and replies drive most of the growth for a Web3 game on X. We handle all three at Subaru SMM. Want a free sample week to look at?"},
+{id:"f01",ch:"dm",st:"follow",t:"Hey{team}, quick bump on my note about your X account. Still happy to send the free 10-minute teardown if it’s useful, and no worries if not."},
+{id:"f02",ch:"dm",st:"follow",t:"Hey{team}, circling back once. If a free teardown of your X account sounds useful, say the word and I’ll send it over. If not, no hard feelings."},
+{id:"f03",ch:"dm",st:"follow",t:"Hey{team}, I know DMs pile up. One line version of my note: I run Subaru SMM, we handle X for Web3 projects, and I’ll send you a free teardown if you want one."},
+{id:"f04",ch:"dm",st:"follow",t:"Hey{team}, last one from me. I put a few ideas together for your account and I’m happy to share them for free. Want them, or should I leave you be?"},
+{id:"f05",ch:"dm",st:"follow",t:"Hey{team}, not sure my first message landed. I’d like to show you what a week of posts for {proj} could look like, free. Interested?"},
+{id:"f06",ch:"dm",st:"follow",t:"Hey{team}, no pressure at all. If your X is covered right now, I’ll stay out of the way. If it ever isn’t, you know where to find me."},
+{id:"a01",ch:"dm",st:"answer",cat:"interested",t:"That’s great to hear. Here’s how I’d do it: I look at your last few weeks of posts and replies, then send you a short teardown with what’s working, what’s missing and three post ideas. Would you like it in writing, or a quick call?"},
+{id:"a02",ch:"dm",st:"answer",cat:"interested",t:"Glad you’re up for it. I’ll put the teardown together and send it here within a day or two. Anything you want me to focus on, like launch, replies or growth?"},
+{id:"a03",ch:"dm",st:"answer",cat:"interested",t:"Perfect. Two quick questions so it’s useful: what’s the main goal on X right now, and who answers your replies today? I’ll build the teardown around that."},
+{id:"a04",ch:"dm",st:"answer",cat:"price",t:"Fair question. Plans are monthly: Core is $400, Growth is $700, Scale is $1,000 and Elite is $1,500. What’s included changes with how much you need, so the teardown helps me point you to the right one. Want it?"},
+{id:"a05",ch:"dm",st:"answer",cat:"price",t:"Plans start at $400 a month and go up with how many posts, replies and reports you want. You approve every post before it goes live. Want me to suggest the one that fits you?"},
+{id:"a06",ch:"dm",st:"answer",cat:"price",t:"It depends on what you need. Most small projects start on Core at $400 a month or Growth at $700. I can tell you which fits after a free teardown. Want me to send it?"},
+{id:"a07",ch:"dm",st:"answer",cat:"how",t:"Short version: we run your X for you. We plan the content, write and design the posts, reply to people and send you a weekly report. You approve everything before it goes live. Want a free teardown to see it on your account?"},
+{id:"a08",ch:"dm",st:"answer",cat:"how",t:"We take over the daily work on X: posts, replies, community and a weekly report on what worked. You stay in control because nothing goes out without your approval. Happy to show you a sample week if you like."},
+{id:"a09",ch:"dm",st:"answer",cat:"how",t:"Think of it as a small social media team for your project. We post, reply and report every week, and you approve content first. I can send a sample week so you can judge it yourself."},
+{id:"a10",ch:"dm",st:"answer",cat:"proof",t:"Fair to ask. You can see what we do at @SubaruLabs_ and subarusmm.xyz. I can also send a sample week built for your account so you can judge the style before deciding anything."},
+{id:"a11",ch:"dm",st:"answer",cat:"proof",t:"We’ve managed X accounts for Web3 projects and creators, and I’m happy to show examples that fit your niche. Want me to send a couple, plus a free teardown of your account?"},
+{id:"a12",ch:"dm",st:"answer",cat:"proof",t:"Happy to show you. Here’s our site and our X: subarusmm.xyz and @SubaruLabs_. Tell me what kind of results matter to you and I’ll send the most relevant examples."},
+{id:"a13",ch:"dm",st:"answer",cat:"notnow",t:"Totally fair. Want me to check back in a few weeks? I can also send the free teardown now so you have it for when the time comes."},
+{id:"a14",ch:"dm",st:"answer",cat:"notnow",t:"No problem at all. When would be a good time to revisit this, after launch or next month? I’ll check back then and not before."},
+{id:"a15",ch:"dm",st:"answer",cat:"notnow",t:"Understood, I’ll leave you to it. If anything changes, message me here anytime."},
+{id:"a16",ch:"dm",st:"answer",cat:"hasone",t:"Good to hear you’re covered. If you ever want a second pair of eyes, I’m happy to send a free teardown of your account with no obligation."},
+{id:"a17",ch:"dm",st:"answer",cat:"hasone",t:"That’s great. Out of curiosity, are they handling replies and weekly reporting too? Most teams find those are the parts that slip. If so, we could help alongside them. If not, no worries at all."},
+{id:"a18",ch:"dm",st:"answer",cat:"catch",t:"No catch. The teardown is free because it shows you how we think. You keep the notes whether you work with us or not."},
+{id:"a19",ch:"dm",st:"answer",cat:"catch",t:"Honest answer: I’d like to work with you if it makes sense, but the teardown is yours either way. If it’s useful, great. If not, you lost 10 minutes."},
+{id:"a20",ch:"dm",st:"answer",cat:"details",t:"Sure. We handle posts, replies, community and a weekly report, and you approve every post. Plans are monthly from $400. More at subarusmm.xyz, or tell me what you’d like to know and I’ll answer here."},
+{id:"a21",ch:"dm",st:"answer",cat:"details",t:"Here’s the short version: monthly plans from $400, content plus daily replies plus a weekly report, and you approve everything first. Details at subarusmm.xyz. Want me to recommend a plan for your account?"},
+{id:"a22",ch:"dm",st:"answer",cat:"call",t:"Happy to. Send me two times that work for you and your time zone, and I’ll confirm one."},
+{id:"a23",ch:"dm",st:"answer",cat:"call",t:"Great. A quick 15-minute call works. What time zone are you in, and what time suits you? I’ll send a link once we agree."},
+{id:"a24",ch:"dm",st:"answer",cat:"no",t:"Understood, thanks for letting me know. If you ever want a second opinion on your X, I’m here. Good luck with everything."},
+{id:"a25",ch:"dm",st:"answer",cat:"no",t:"No problem at all, and thanks for the reply. Wishing you and the team all the best."},
+{id:"r01",ch:"reply",st:"post",cat:"launch",t:"Congrats on shipping. The first week shows what people care about, so I’d watch which post gets the most replies and do more of that."},
+{id:"r02",ch:"reply",st:"post",cat:"launch",t:"Good to see this live. A clear screenshot or short clip of it working would make it easier to share."},
+{id:"r03",ch:"reply",st:"post",cat:"milestone",t:"Nice milestone. The number matters less than what you did to get there, so I’m curious which post moved it most."},
+{id:"r04",ch:"reply",st:"post",cat:"milestone",t:"Congrats. Growth like this usually comes from one format that worked, and doubling down on it is the easiest next step."},
+{id:"r05",ch:"reply",st:"post",cat:"question",t:"Interesting question. I’d ask the people who actually use it, because their answers are usually more honest than guesses."},
+{id:"r06",ch:"reply",st:"post",cat:"question",t:"I’d start with what the replies are saying. The same two or three questions usually come up again and again."},
+{id:"r07",ch:"reply",st:"post",cat:"update",t:"Solid update. Short and clear works well here, and it helps when the next step is obvious."},
+{id:"r08",ch:"reply",st:"post",cat:"update",t:"Good progress. Updates like this tend to travel further when they come with one visual."},
+{id:"r09",ch:"reply",st:"post",cat:"general",t:"This is a clear way to put it. The simple version is usually the one people repeat."},
+{id:"r10",ch:"reply",st:"post",cat:"general",t:"Agree with the direction here. Curious what you’re planning next."}
+];
+var ANS=[["interested","They’re interested"],["price","Asked the price"],["how","What do you do?"],["proof","Wants proof"],["catch","What’s the catch?"],["details","Send details"],["call","Wants a call"],["notnow","Not now"],["hasone","Has someone"],["no","Said no"]];
+function stat(id){S.stats=S.stats||{};return S.stats[id]=S.stats[id]||{sent:0,replied:0}}
+// picks the best template for the situation: niche match + smoothed reply rate - recently used + a little randomness
+function pickTpl(c){var best=null,bs=-1e9,u=S.used=S.used||[],st=S.stats||{};
+TPL.forEach(function(t){if(t.ch!==c.ch||t.st!==c.st)return;if(c.cat&&t.cat!==c.cat)return;
+var ni=t.ni||"any";if(ni!=="any"&&ni!==c.ni)return;
+var x=st[t.id]||{sent:0,replied:0},s=(ni!=="any"&&ni===c.ni)?30:10;
+s+=(x.replied+1)/(x.sent+5)*40;
+var k=u.lastIndexOf(t.id);if(k>-1)s-=Math.max(8,60-(u.length-1-k)*6);
+s+=Math.random()*12;if(s>bs){bs=s;best=t}});
+if(!best)best=TPL.filter(function(t){return t.ch===c.ch&&t.st===c.st})[0];
+u.push(best.id);if(u.length>30)u.shift();return best}
+function fillT(t,i){var p=(i&&i.project)||"",hook=(i&&i.niche&&NICHES[i.niche])?NICHES[i.niche][1]:"I’ve been looking at your X account.";
+var s=t.t.split("{team}").join(p?" "+p+" team":"").split("{hook}").join(hook).split("{proj}").join(p||"your project");
+return(t.ch==="dm"&&(t.st==="first"||t.st==="follow"))?s+TAG:s}
+function assign(i){var t=pickTpl({ch:"dm",st:"first",ni:i.niche||"any"});i.tpl=t.id;i.text=fillT(t,i)}
+function followAssign(i){var t=pickTpl({ch:"dm",st:"follow",ni:"any"});i.tpl=t.id;i.text=fillT(t,i)}
+function ptype(t){t=(t||"").toLowerCase();
+if(/\?/.test(t))return"question";
+if(/(launch|live now|is live|just shipped|now live|mint|beta|released)/.test(t))return"launch";
+if(/(\d+(\.\d+)?\s?k\b|milestone|holders|followers|reached|volume)/.test(t))return"milestone";
+if(/(update|changelog|roadmap|patch|thread|new feature|this week)/.test(t))return"update";
+return"general"}
+function tstats(){var s=S.stats||{},rows=TPL.filter(function(t){return s[t.id]&&s[t.id].sent>0}).sort(function(a,b){return(s[b.id].replied/s[b.id].sent)-(s[a.id].replied/s[a.id].sent)});
+if(!rows.length)return'<p class="hint">Nothing yet. After you send messages and tap They replied, the best ones show up here and get picked more often.</p>';
+return rows.slice(0,8).map(function(t){var x=s[t.id];return'<div class="row"><div class="meta"><b>'+t.id+'</b><span class="pill g">'+x.replied+' of '+x.sent+' replied</span></div><div class="hint" style="margin:0">'+esc(fillT({ch:"x",t:t.t},{}).slice(0,110))+'…</div></div>'}).join("")}
 function rpanel(c){
 var d=(rdraft||rmanual)?'<label for="r-d">'+(rmanual&&!rdraft?"Paste Claude’s reply here":"Your reply (edit it if you like)")+'</label><textarea id="r-d" style="min-height:90px">'+esc(rdraft)+'</textarea><button class="btn p s" data-a="ropen">Open post and copy reply</button><button class="btn s" data-a="rdone">I posted it</button>':'';
-return'<div class="idrow"><p class="eyebrow" style="margin:0 0 4px">Public reply</p><label for="r-u">Link to one of their posts</label><input id="r-u" inputmode="url" placeholder="https://x.com/handle/status/123" value="'+esc(rurl)+'"><label for="r-t">Paste the text of that post</label><textarea id="r-t" style="min-height:90px;margin-bottom:0">'+esc(rpost)+'</textarea><p class="hint">X doesn’t let this app read the post, so paste its text. Replies should add something useful, with no pitch and no links. Aim for 10 or fewer every 12 hours.</p><button class="btn p s" data-a="rwrite"'+(rbusy?" disabled":"")+'>'+(rbusy?"Writing…":(rdraft?"Write another":"Write reply"))+'</button>'+(rmanual?'<button class="btn s" data-a="openclaude">Open Claude</button>':'')+d+'<p class="hint">Replies saved for this person: '+((c.replies||[]).length)+'</p></div>'}
+return'<div class="idrow"><p class="eyebrow" style="margin:0 0 4px">Public reply</p><label for="r-u">Link to one of their posts</label><input id="r-u" inputmode="url" placeholder="https://x.com/handle/status/123" value="'+esc(rurl)+'"><label for="r-t">Paste the text of that post</label><textarea id="r-t" style="min-height:90px;margin-bottom:0">'+esc(rpost)+'</textarea><p class="hint">X doesn’t let this app read the post, so paste its text. Replies should add something useful, with no pitch and no links. Aim for 10 or fewer every 12 hours.</p><button class="btn p s" data-a="rwrite"'+(rbusy?" disabled":"")+'>'+(rbusy?"Writing…":(rdraft?"Write another":"Write reply"))+'</button>'+'<button class="btn s" data-a="rtpl">Use a template</button>'+(rmanual?'<button class="btn s" data-a="openclaude">Open Claude</button>':'')+d+'<p class="hint">Replies saved for this person: '+((c.replies||[]).length)+'</p></div>'}
 function queue(){return S.items.filter(function(i){return i.status==="queued"})}
 var tt=null;function say(t){$("live").textContent=t;var e=$("toast");if(!e){e=document.createElement("div");e.id="toast";e.setAttribute("role","status");document.body.appendChild(e)}e.textContent=t;e.hidden=false;clearTimeout(tt);tt=setTimeout(function(){e.hidden=true},8000)}
 
@@ -162,7 +254,7 @@ h+='<div class="msg">'+esc(cur.text)+'</div>';
 var full=n>=CAP,need=cur.star&&!cur.pers;
 h+='<button class="btn p" data-a="open"'+((full||need)?" disabled":"")+'>'+(cur.uid?"Open DM with message typed in":"Open profile and copy message")+'</button>';
 h+='<p class="hint" style="margin:-2px 0 16px">'+(full?"You’ve sent "+CAP+" in the last 12 hours. The next slot opens at "+nextSlot()+".":need?"Special attention: this one needs a personal message. Send me their screenshot in chat, then paste what I write using Edit message.":cur.uid?"X opens the DM box. Press send, then come back here.":"Tap Message on their profile, paste, press send, then come back here.")+'</p>';
-h+='<button class="btn s" data-a="profile">Go to profile</button><button class="btn s" data-a="edit">Edit message</button><button class="btn s" data-a="copy">Copy message</button><button class="btn s" data-a="sent">I already sent it</button><button class="btn s" data-a="skip">Skip for now</button><button class="btn s" data-a="star">'+(cur.star?"Not special":"Special attention")+'</button>'+(cur.uid?'':'<button class="btn s" data-a="getid">Get ID</button>')+(idOpen===cur.id&&!cur.uid?'<div class="idrow"><p class="hint" style="margin:0 0 4px">1. The handle is copied. Paste it on the finder and tap Find ID. 2. Copy the number it shows. 3. Come back here and tap Paste &amp; save.</p><label class="sr" for="idin">Numeric ID</label><input id="idin" inputmode="numeric" placeholder="Or type the number here"><button class="btn p s" data-a="idpaste">Paste &amp; save</button><button class="btn s" data-a="idsave">Save typed number</button></div>':'')+'<button class="btn s" data-a="reply">Reply under a post</button>'+(replyOpen===cur.id?rpanel(cur):'')}
+h+='<button class="btn s" data-a="profile">Go to profile</button><button class="btn s" data-a="edit">Edit message</button><button class="btn s" data-a="copy">Copy message</button><button class="btn s" data-a="sent">I already sent it</button>'+(cur.pers?'':'<button class="btn s" data-a="shuffle">Another version</button>')+'<button class="btn s" data-a="skip">Skip for now</button><button class="btn s" data-a="star">'+(cur.star?"Not special":"Special attention")+'</button>'+(cur.uid?'':'<button class="btn s" data-a="getid">Get ID</button>')+(idOpen===cur.id&&!cur.uid?'<div class="idrow"><p class="hint" style="margin:0 0 4px">1. The handle is copied. Paste it on the finder and tap Find ID. 2. Copy the number it shows. 3. Come back here and tap Paste &amp; save.</p><label class="sr" for="idin">Numeric ID</label><input id="idin" inputmode="numeric" placeholder="Or type the number here"><button class="btn p s" data-a="idpaste">Paste &amp; save</button><button class="btn s" data-a="idsave">Save typed number</button></div>':'')+'<button class="btn s" data-a="reply">Reply under a post</button>'+(replyOpen===cur.id?rpanel(cur):'')}
 return h}
 
 function listv(){
@@ -172,19 +264,20 @@ var st=i.status,lab=st==="queued"?(i.step===2?"Follow-up to send":"To send"):st=
 var cls=st==="replied"?"g":st==="sent"?"w":"";
 var h='<div class="row"><div class="meta"><b>@'+esc(i.handle)+'</b><span>'+(i.star?'<span class="pill">Special</span> ':'')+'<span class="pill '+cls+'">'+lab+'</span></span></div><div class="hint" style="margin:0 0 10px">'+esc(i.project||"")+'</div>';
 if(st==="queued"||st==="sent")h+='<button class="btn s" data-a="replied" data-i="'+i.id+'">They replied</button><button class="btn s" data-a="stop" data-i="'+i.id+'">They said no</button>';
-if(st==="queued")h+='<button class="btn s" data-a="star" data-i="'+i.id+'">'+(i.star?"Not special":"Special attention")+'</button>';return h+'<button class="btn s" data-a="profile" data-i="'+i.id+'">Go to profile</button><button class="btn s" data-a="remove" data-i="'+i.id+'">Remove</button></div>'}).join("")}
+if(st==="queued")h+='<button class="btn s" data-a="star" data-i="'+i.id+'">'+(i.star?"Not special":"Special attention")+'</button>';var ab='';if(st==="replied"){ab='<div class="idrow"><p class="eyebrow" style="margin:0 0 6px">What did they say?</p>'+ANS.map(function(c){return'<button class="btn s" data-a="ans" data-i="'+i.id+'" data-c="'+c[0]+'">'+c[1]+'</button>'}).join("")+(i.ans?'<div class="msg" style="margin-top:10px">'+esc(i.ans)+'</div><button class="btn p s" data-a="anssend" data-i="'+i.id+'">Open DM and copy</button><button class="btn s" data-a="ansnext" data-i="'+i.id+'">Another version</button>':'')+'</div>'}
+return h+'<button class="btn s" data-a="profile" data-i="'+i.id+'">Go to profile</button><button class="btn s" data-a="remove" data-i="'+i.id+'">Remove</button>'+ab+'</div>'}).join("")}
 
 function render(){
 norm();save();
 $("today").textContent="Sent "+sentToday()+" of "+CAP+" · 12h";
-$("v-go").innerHTML=go();$("list").innerHTML=listv();
+$("v-go").innerHTML=go();$("list").innerHTML=listv();$("tstats").innerHTML=tstats();
 ["go","queue","add","find"].forEach(function(v){$("v-"+v).hidden=(v!==view)});
 document.querySelectorAll("nav button").forEach(function(b){if(b.dataset.v===view)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
 preview()}
 function preview(){$("a-pre").textContent=first($("a-p").value.trim(),$("a-d").value)}
 function show(id){pending=id;var i=find(id);$("sq").textContent="Did you send it to @"+(i?i.handle:"them")+"?";$("sheet").hidden=false;$("yes").focus()}
 function hide(){$("sheet").hidden=true;pending=null}
-function mark(i,s){i.status=s;if(s==="sent"){i.sentAt=Date.now();lg().push(i.sentAt)}}
+function mark(i,s){var prev=i.status;i.status=s;if(s==="sent"){i.sentAt=Date.now();lg().push(i.sentAt);if(i.tpl){i.lastTpl=i.tpl;stat(i.tpl).sent++}}if(s==="replied"&&prev!=="replied"&&i.lastTpl)stat(i.lastTpl).replied++}
 
 document.addEventListener("click",function(e){
 var nb=e.target.closest("nav button");if(nb){view=nb.dataset.v;editing=false;render();window.scrollTo(0,0);return}
@@ -203,6 +296,11 @@ if(a==="closed"&&pending){var c=find(pending);if(c)mark(c,"closed");hide();say("
 if(a==="replied"&&i)mark(i,"replied");
 if(a==="stop"&&i)mark(i,"stopped");
 if(a==="remove"&&i)S.items.splice(S.items.indexOf(i),1);
+if(a==="shuffle"&&cur&&!cur.pers){var tp=pickTpl({ch:"dm",st:cur.step===2?"follow":"first",ni:cur.step===2?"any":(cur.niche||"any")});cur.tpl=tp.id;cur.text=fillT(tp,cur);say("New version ready")}
+if(a==="rtpl"&&cur){var ty=ptype(rpost),tr=pickTpl({ch:"reply",st:"post",cat:ty});rdraft=fillT(tr,cur);rmanual=false;say("Template reply ready ("+ty+"). Edit it so it fits their post.")}
+if(a==="ans"&&i){var ta=pickTpl({ch:"dm",st:"answer",cat:b.dataset.c});i.ansCat=b.dataset.c;i.ansTpl=ta.id;i.ans=fillT(ta,i)}
+if(a==="ansnext"&&i&&i.ansCat){var tb=pickTpl({ch:"dm",st:"answer",cat:i.ansCat});i.ansTpl=tb.id;i.ans=fillT(tb,i)}
+if(a==="anssend"&&i&&i.ans){try{navigator.clipboard.writeText(i.ans)}catch(x){}window.open(i.uid?"https://x.com/messages/compose?recipient_id="+encodeURIComponent(i.uid)+"&text="+encodeURIComponent(i.ans):"https://x.com/messages","_blank");say("Reply copied. Paste it in the chat.");return}
 if(a==="toadd"){view="add"}
 if(a==="addone"){var h=clean($("a-h").value);if(!h){$("a-h").focus();return}
 if(!S.items.some(function(x){return x.handle===h})){S.items.unshift(mk(h,$("a-p").value.trim(),first($("a-p").value.trim(),$("a-d").value),$("a-i").value.replace(/\D/g,""),true,!!$("a-d").value.trim()))}
@@ -211,7 +309,7 @@ if(a==="addmany"){$("a-m").value.split("\n").forEach(function(l){var p=l.split("
 if(!h||S.items.some(function(x){return x.handle===h}))return;S.items.push(mk(h,p[1]||"",first(p[1]||"",p[2]||""),(p[3]||"").replace(/\D/g,"")))});$("a-m").value="";view="go"}
 if(a==="star"&&i){i.star=!i.star;say(i.star?"Marked special attention":"Special attention removed")}
 if(a==="find"){window.open("https://x.com/search?q="+encodeURIComponent(b.dataset.q)+"&f=live","_blank");return}
-if(a==="addlist"){var k=$("a-n").value,added=0;$("a-l").value.split(/[\s,;]+/).forEach(function(tok){var h=clean(tok);if(!/^[a-z0-9_]{1,15}$/.test(h)||S.items.some(function(x){return x.handle===h}))return;var it=mk(h,"",std(k));it.niche=k;S.items.push(it);added++});$("a-l").value="";view="go";say(added+" added")}
+if(a==="addlist"){var k=$("a-n").value,added=0;$("a-l").value.split(/[\s,;]+/).forEach(function(tok){var h=clean(tok);if(!/^[a-z0-9_]{1,15}$/.test(h)||S.items.some(function(x){return x.handle===h}))return;var it=mk(h,"","");it.niche=k;assign(it);S.items.push(it);added++});$("a-l").value="";view="go";say(added+" added")}
 if(a==="reply"&&cur){replyOpen=(replyOpen===cur.id?null:cur.id);rdraft="";rurl="";rpost="";rmanual=false}
 if(a==="rwrite"&&cur){if(!rpost.trim()){say("Paste the post text first.");return}
 rbusy=true;render();
